@@ -1,0 +1,35 @@
+# Falco (pve host, covers all LXCs). Events themselves are in Loki: {job="falco"}.
+# Severity mapping while the default rules are being tuned:
+#   Critical and above -> loud, Error/Warning -> silent, Notice -> dashboard only.
+# Tune false positives with exceptions in /etc/falco/falco_rules.local.yaml on pve.
+# Falco reports priority as a number (0 emergency ... 7 debug) or a name, depending on version.
+groups:
+  - name: Falco
+    rules:
+      - alert: FalcoCriticalEvent
+        expr: 'sum by (instance, rule_name) (increase(falcosecurity_falco_rules_matches_total{priority=~"0|1|2|(?i:emergency|alert|critical)"}[5m])) > 0'
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Falco on {{ $labels.instance }}: {{ $labels.rule_name }}"
+          description: "Critical Falco rule matched. Details in Grafana Explore → Loki: `{job=\"falco\", rule=\"{{ $labels.rule_name }}\"}`"
+
+      - alert: FalcoWarningEvent
+        expr: 'sum by (instance, rule_name) (increase(falcosecurity_falco_rules_matches_total{priority=~"3|4|(?i:error|warning)"}[5m])) > 0'
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Falco on {{ $labels.instance }}: {{ $labels.rule_name }}"
+          description: "Details in Grafana Explore → Loki: `{job=\"falco\", rule=\"{{ $labels.rule_name }}\"}`. False positive? Add an exception in /etc/falco/falco_rules.local.yaml on pve."
+
+      # Falco keeps running but stops seeing syscalls: detections are silently lost.
+      - alert: FalcoDroppingEvents
+        expr: 'increase(falcosecurity_scap_n_drops_total[10m]) > 1000'
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Falco on {{ $labels.instance }} drops kernel events"
+          description: "{{ $value | printf \"%.0f\" }} events dropped in 10m: the ring buffer is too small or Falco is CPU-starved."

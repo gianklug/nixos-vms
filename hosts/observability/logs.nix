@@ -6,6 +6,7 @@ let
   lokiPort = 3100;
   caddyLogPort = 9514;
   agentPort = 6000; # Vector agents on other hosts (docker container logs)
+  falcoPort = 6001; # Falco http_output (pve)
 in
 {
   services.loki = {
@@ -111,12 +112,33 @@ in
         };
         healthcheck.enabled = false;
       };
+
+      # Falco on pve posts each event as JSON (/etc/falco/config.d/50-homelab.yaml there).
+      sources.falco = {
+        type = "http_server";
+        address = "0.0.0.0:${toString falcoPort}";
+        decoding.codec = "json";
+      };
+      sinks.loki_falco = {
+        type = "loki";
+        inputs = [ "falco" ];
+        endpoint = "http://127.0.0.1:${toString lokiPort}";
+        encoding.codec = "json"; # whole event: rule, priority, output, output_fields, tags
+        labels = {
+          job = "falco";
+          host = "{{ hostname }}";
+          priority = "{{ priority }}";
+          rule = "{{ rule }}";
+        };
+        healthcheck.enabled = false;
+      };
     };
   };
 
   networking.firewall.allowedTCPPorts = [
     caddyLogPort
     agentPort
+    falcoPort
   ];
 
   services.grafana.provision.datasources.settings.datasources = [

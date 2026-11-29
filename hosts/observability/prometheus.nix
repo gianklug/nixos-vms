@@ -111,6 +111,17 @@
         ];
       }
       {
+        # Falco on the Proxmox host: rule match counters, event drops, own CPU/RSS
+        job_name = "falco";
+        scrape_interval = "30s";
+        static_configs = [
+          {
+            labels.kind = "pve";
+            targets = [ "pve.int.gk.wtf:8765" ];
+          }
+        ];
+      }
+      {
         job_name = "cadvisor";
         static_configs = [
           {
@@ -130,6 +141,7 @@
       ./prometheus-rules/google-cadvisor.yml
       ./prometheus-rules/caddy.yml
       ./prometheus-rules/docker.yml
+      ./prometheus-rules/falco.yml
     ];
   };
 }
