@@ -1,0 +1,98 @@
+# Logs: Loki (storage on the 200G iSCSI volume at /var/lib/loki, Proxmox mp0)
+# plus Vector as a tiny receiver for Caddy's access log, which Caddy streams
+# as JSON lines over TCP (`output net`), so nothing runs on the caddy CT itself.
+{ config, ... }:
+let
+  lokiPort = 3100;
+  caddyLogPort = 9514;
+in
+{
+  services.loki = {
+    enable = true;
+    configuration = {
+      auth_enabled = false;
+      analytics.reporting_enabled = false;
+
+      server = {
+        http_listen_address = "127.0.0.1";
+        http_listen_port = lokiPort;
+        grpc_listen_address = "127.0.0.1";
+        grpc_listen_port = 9096;
+        log_level = "warn";
+      };
+
+      common = {
+        path_prefix = config.services.loki.dataDir;
+        replication_factor = 1;
+        instance_addr = "127.0.0.1";
+        ring.kvstore.store = "inmemory";
+        storage.filesystem = {
+          chunks_directory = "${config.services.loki.dataDir}/chunks";
+          rules_directory = "${config.services.loki.dataDir}/rules";
+        };
+      };
+
+      schema_config.configs = [
+        {
+          from = "2026-11-01";
+          store = "tsdb";
+          object_store = "filesystem";
+          schema = "v13";
+          index = {
+            prefix = "index_";
+            period = "24h";
+          };
+        }
+      ];
+
+      limits_config = {
+        retention_period = "90d";
+        volume_enabled = true; # Grafana Logs Drilldown
+      };
+      pattern_ingester.enabled = true; # Grafana Logs Drilldown
+
+      compactor = {
+        working_directory = "${config.services.loki.dataDir}/compactor";
+        retention_enabled = true;
+        delete_request_store = "filesystem";
+      };
+    };
+  };
+
+  # /var/lib/loki is a mount point owned by root; the module only creates it if missing
+  systemd.tmpfiles.rules = [
+    "d ${config.services.loki.dataDir} 0750 ${config.services.loki.user} ${config.services.loki.group} -"
+  ];
+
+  services.vector = {
+    enable = true;
+    settings = {
+      sources.caddy = {
+        type = "socket";
+        mode = "tcp";
+        address = "0.0.0.0:${toString caddyLogPort}";
+        framing.method = "newline_delimited";
+        decoding.codec = "bytes";
+      };
+      sinks.loki = {
+        type = "loki";
+        inputs = [ "caddy" ];
+        endpoint = "http://127.0.0.1:${toString lokiPort}";
+        encoding.codec = "text"; # forward Caddy's JSON line untouched
+        labels.job = "caddy";
+        healthcheck.enabled = false; # Loki may still be starting
+      };
+    };
+  };
+
+  networking.firewall.allowedTCPPorts = [ caddyLogPort ];
+
+  services.grafana.provision.datasources.settings.datasources = [
+    {
+      name = "Loki";
+      type = "loki";
+      url = "http://127.0.0.1:${toString lokiPort}";
+      editable = false;
+    }
+  ];
+}

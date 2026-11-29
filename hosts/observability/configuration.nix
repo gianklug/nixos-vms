@@ -11,6 +11,7 @@
     ./alertmanager.nix
     ./prometheus.nix
     ./grafana.nix
+    ./logs.nix
   ];
   nix.settings = {
     sandbox = false;
