@@ -63,6 +63,9 @@ in
           editable = false;
           jsonData = {
             implementation = "prometheus";
+            # Grafana-managed alert rules (if any) go to this Alertmanager -> Telegram,
+            # together with admin_config alertmanagersChoice=external (set via API, in grafana.db).
+            handleGrafanaManagedAlerts = true;
           };
         }
       ];
@@ -80,6 +83,7 @@ in
   };
   environment.etc."grafana-dashboards/caddy.json".source = ./dashboards/caddy.json;
   environment.etc."grafana-dashboards/caddy-logs.json".source = ./dashboards/caddy-logs.json;
+  environment.etc."grafana-dashboards/docker-logs.json".source = ./dashboards/docker-logs.json;
 
   systemd.services.grafana.environment = {
     GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET =
