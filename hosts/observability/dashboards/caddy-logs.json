@@ -200,7 +200,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, quantile_over_time(0.95, {job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | status != 101 | label_format path=`{{ regexReplaceAll \"\\\\?.*\" .uri \"\" }}` | unwrap duration [$__range]) by (host, path))",
+          "expr": "topk(25, quantile_over_time(0.95, {job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | status != 101 | label_format path=`{{ regexReplaceAll \"[0-9]{6,}\" (regexReplaceAll \"\\\\?.*\" .uri \"\") \":n\" }}` | unwrap duration [$__range]) by (host, path))",
           "queryType": "instant"
         }
       ],
@@ -260,7 +260,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, sum by (host, path) (count_over_time({job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | label_format path=`{{ regexReplaceAll \"\\\\?.*\" .uri \"\" }}` [$__range])))",
+          "expr": "topk(25, sum by (host, path) (count_over_time({job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | label_format path=`{{ regexReplaceAll \"[0-9]{6,}\" (regexReplaceAll \"\\\\?.*\" .uri \"\") \":n\" }}` [$__range])))",
           "queryType": "instant"
         }
       ],
@@ -440,7 +440,7 @@
             "type": "loki",
             "uid": "${loki}"
           },
-          "expr": "topk(25, sum by (status, host, path) (count_over_time({job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | status >= 400 | label_format path=`{{ regexReplaceAll \"\\\\?.*\" .uri \"\" }}` [$__range])))",
+          "expr": "topk(25, sum by (status, host, path) (count_over_time({job=\"caddy\"} |= \"http.log.access\" | json host=\"request.host\", uri=\"request.uri\", method=\"request.method\", ip=\"request.client_ip\", status=\"status\", duration=\"duration\" | host=~\"$host\" | status >= 400 | label_format path=`{{ regexReplaceAll \"[0-9]{6,}\" (regexReplaceAll \"\\\\?.*\" .uri \"\") \":n\" }}` [$__range])))",
           "queryType": "instant"
         }
       ],

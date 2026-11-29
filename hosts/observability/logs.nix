@@ -48,6 +48,7 @@ in
       limits_config = {
         retention_period = "90d";
         volume_enabled = true; # Grafana Logs Drilldown
+        max_query_series = 5000; # default 500 is too low for topk over host+path
       };
       pattern_ingester.enabled = true; # Grafana Logs Drilldown
 
