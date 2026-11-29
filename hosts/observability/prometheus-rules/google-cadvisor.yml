@@ -1,19 +1,10 @@
 # Docker hosts via cAdvisor. The upstream rule set is Kubernetes-oriented
 # (pod/namespace labels, CPU quotas) and mostly fired on normal behaviour,
-# e.g. ContainerKilled on every watchtower image update.
+# e.g. ContainerKilled on every watchtower image update. Container state/health
+# alerts live in docker.yml; this keeps only the memory-limit check.
 groups:
   - name: GoogleCadvisor
     rules:
-      # A container that is gone for >10m (updates recreate containers within seconds).
-      - alert: ContainerDown
-        expr: 'time() - container_last_seen{image!="",name!="",image!~".*/alldeals/.*"} > 60'
-        for: 10m
-        labels:
-          severity: warning
-        annotations:
-          summary: "{{ $labels.instance }}: container {{ $labels.name }} is gone"
-          description: "Container {{ $labels.name }} ({{ $labels.image }}) not seen for over 10 minutes. If it was removed on purpose this resolves within ~5m (cAdvisor forgets it)."
-
       - alert: ContainerHighMemoryUsage
         expr: 'sum by (instance, name) (container_memory_working_set_bytes{name!=""}) / sum by (instance, name) (container_spec_memory_limit_bytes > 0) > .90'
         for: 15m

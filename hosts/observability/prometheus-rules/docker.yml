@@ -1,0 +1,59 @@
+# Docker hosts: container state/health from the docker-health-textfile timer
+# (node_exporter textfile on docker.int.gk.wtf) and update status from watchtower.
+groups:
+  - name: Docker
+    rules:
+      - alert: ContainerUnhealthy
+        expr: 'docker_container_health{status="unhealthy"} == 1'
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: container {{ $labels.name }} is unhealthy"
+          description: "Healthcheck of {{ $labels.name }} (stack {{ $labels.project }}) fails for 15m. `docker inspect --format '{{\"{{\"}}json .State.Health{{\"}}\"}}' {{ $labels.name }}`"
+
+      # Replaces cAdvisor's ContainerKilled: exited/created/dead containers, not ones being recreated.
+      - alert: ContainerNotRunning
+        expr: 'docker_container_running == 0'
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: container {{ $labels.name }} is {{ $labels.state }}"
+          description: "{{ $labels.name }} (stack {{ $labels.project }}) has not been running for 10m. Remove it if that is intended."
+
+      - alert: ContainerRestarting
+        expr: 'increase(docker_container_restart_count[30m]) > 3'
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: container {{ $labels.name }} restarted {{ $value | printf \"%.0f\" }}x in 30m"
+          description: "Crash loop? Logs: Grafana Explore → Loki `{job=\"docker\", container=\"{{ $labels.name }}\"}`."
+
+      - alert: DockerHealthMetricsStale
+        expr: 'time() - node_textfile_mtime_seconds{file=~".*docker_health.prom"} > 600'
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.instance }}: docker health metrics not updated for 10m"
+          description: "docker-health-textfile.timer is not running (systemctl status docker-health-textfile.timer); container alerts are blind."
+
+      - alert: WatchtowerUpdateFailed
+        expr: 'watchtower_containers_failed > 0'
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "watchtower: {{ $value }} container update(s) failed in the last run"
+          description: "`docker logs watchtower` on {{ $labels.instance }}."
+
+      - alert: WatchtowerNotScanning
+        expr: 'increase(watchtower_scans_total[2d]) == 0 and on (instance) (time() - process_start_time_seconds{job="watchtower"} > 2 * 86400)'
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "watchtower has not run for 2 days"
+          description: "The daily 04:00 schedule is not firing; containers are not being updated."

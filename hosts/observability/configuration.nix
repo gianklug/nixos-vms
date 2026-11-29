@@ -74,6 +74,13 @@
       owner = "grafana";
       mode = "0400";
     };
+
+    # bearer token for watchtower's /v1/metrics on docker.int.gk.wtf (also in /root/docker/watchtower/.env there)
+    watchtower-token = {
+      file = ./secrets/watchtower-token.age;
+      owner = "prometheus";
+      mode = "0400";
+    };
   };
   # Comin
   services.comin = {

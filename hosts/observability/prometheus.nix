@@ -3,6 +3,8 @@
   services.prometheus = {
     enable = true;
     webExternalUrl = "https://prometheus.gk.wtf";
+    # syntax-only: the full check stats credentials_file (agenix, exists only at runtime)
+    checkConfig = "syntax-only";
     globalConfig = {
       scrape_interval = "10s";
       evaluation_interval = "10s";
@@ -98,6 +100,17 @@
         ];
       }
       {
+        job_name = "watchtower";
+        scrape_interval = "60s";
+        metrics_path = "/v1/metrics";
+        authorization.credentials_file = config.age.secrets.watchtower-token.path;
+        static_configs = [
+          {
+            targets = [ "docker.int.gk.wtf:9180" ];
+          }
+        ];
+      }
+      {
         job_name = "cadvisor";
         static_configs = [
           {
@@ -116,6 +129,7 @@
       ./prometheus-rules/nixhub.yml
       ./prometheus-rules/google-cadvisor.yml
       ./prometheus-rules/caddy.yml
+      ./prometheus-rules/docker.yml
     ];
   };
 }

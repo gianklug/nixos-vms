@@ -6,5 +6,6 @@ in
   "secrets/grafana-secret-key.age".publicKeys = [ observability me ];
   "secrets/client-secret.age".publicKeys = [ observability me ];
   "secrets/telegram-token.age".publicKeys = [ observability me ];
+  "secrets/watchtower-token.age".publicKeys = [ observability me ];
 }
 

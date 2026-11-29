@@ -5,6 +5,7 @@
 let
   lokiPort = 3100;
   caddyLogPort = 9514;
+  agentPort = 6000; # Vector agents on other hosts (docker container logs)
 in
 {
   services.loki = {
@@ -90,10 +91,33 @@ in
           when_full = "drop_newest";
         };
       };
+
+      # Vector agents (docker.int.gk.wtf: /root/docker/vector) ship container logs here.
+      sources.agents = {
+        type = "vector";
+        address = "0.0.0.0:${toString agentPort}";
+      };
+      sinks.loki_docker = {
+        type = "loki";
+        inputs = [ "agents" ];
+        endpoint = "http://127.0.0.1:${toString lokiPort}";
+        encoding.codec = "text"; # just the log line; metadata goes into labels
+        labels = {
+          job = "docker";
+          host = "{{ host }}";
+          project = "{{ project }}";
+          container = "{{ container }}";
+          stream = "{{ stream }}";
+        };
+        healthcheck.enabled = false;
+      };
     };
   };
 
-  networking.firewall.allowedTCPPorts = [ caddyLogPort ];
+  networking.firewall.allowedTCPPorts = [
+    caddyLogPort
+    agentPort
+  ];
 
   services.grafana.provision.datasources.settings.datasources = [
     {
