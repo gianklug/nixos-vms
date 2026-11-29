@@ -47,12 +47,23 @@
       }
       {
         job_name = "node_exporter";
+        # `kind` drives alerting (prometheus-rules/node-exporter.yml): LXCs see the
+        # Proxmox host's CPU/disk/vmstat, so host-wide alerts skip kind="lxc".
         static_configs = [
           {
+            labels.kind = "pve";
+            targets = [ "pve.int.gk.wtf:9100" ];
+          }
+          {
+            labels.kind = "vm";
             targets = [
-              "pve.int.gk.wtf:9100"
               "docker.int.gk.wtf:9100"
               "t.int.gk.wtf:9100"
+            ];
+          }
+          {
+            labels.kind = "lxc";
+            targets = [
               "web.int.gk.wtf:9100"
               "mastodon.int.gk.wtf:9100"
               "blog.int.gk.wtf:9100"

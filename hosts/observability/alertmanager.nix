@@ -1,4 +1,14 @@
 { config, pkgs, ... }:
+let
+  telegram = disableNotifications: {
+    send_resolved = true;
+    bot_token_file = "/run/credentials/alertmanager.service/telegram-token";
+    chat_id = 187668419;
+    parse_mode = "Markdown";
+    message = "{{ template \"telegram.message\" . }}";
+    disable_notifications = disableNotifications;
+  };
+in
 {
   systemd.services.alertmanager.serviceConfig.LoadCredential = [
     "telegram-token:${config.age.secrets.alertmanager-telegram-token.path}"
@@ -10,10 +20,11 @@
     configuration = {
       global = { };
       route = {
-        group_by = ["..."]; # Disable aggregation: one notification per alert.
-        group_wait = "30s"; # delay alerts by 30s to collect grouped events
-        group_interval = "1m"; # notify about updates in the group every minute
-        repeat_interval = "8h"; # repeat alerts all 8h
+        # One message per alert type, listing every affected instance.
+        group_by = [ "alertname" ];
+        group_wait = "30s";
+        group_interval = "5m"; # new instances joining a group are sent at most every 5m
+        repeat_interval = "24h"; # still-firing alerts are re-sent once a day
 
         routes = [
           {
@@ -27,22 +38,38 @@
             ];
             receiver = "null";
           }
+          {
+            # Warnings arrive silently (no sound/vibration); critical alerts notify.
+            matchers = [ "severity=\"warning\"" ];
+            receiver = "telegram-silent";
+          }
         ];
 
-        receiver = "telegram"; # Default receiver
+        receiver = "telegram"; # Default receiver (critical)
       };
+
+      inhibit_rules = [
+        {
+          # A down host/exporter mutes everything else from that instance.
+          source_matchers = [ "alertname=\"PrometheusTargetMissing\"" ];
+          target_matchers = [ "alertname!=\"PrometheusTargetMissing\"" ];
+          equal = [ "instance" ];
+        }
+        {
+          source_matchers = [ "alertname=\"HostOutOfDiskSpace\"" ];
+          target_matchers = [ "alertname=\"HostDiskMayFillIn24Hours\"" ];
+          equal = [ "instance" "mountpoint" ];
+        }
+      ];
+
       receivers = [
         {
           name = "telegram";
-          telegram_configs = [
-            {
-              send_resolved = true;
-              bot_token_file = "/run/credentials/alertmanager.service/telegram-token";
-              chat_id = 187668419;
-              parse_mode = "Markdown";
-              message = "{{ template \"telegram.message\" . }}";
-            }
-          ];
+          telegram_configs = [ (telegram false) ];
+        }
+        {
+          name = "telegram-silent";
+          telegram_configs = [ (telegram true) ];
         }
         {
           name = "null";

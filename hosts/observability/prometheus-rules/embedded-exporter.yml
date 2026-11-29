@@ -14,32 +14,16 @@ groups:
         summary: Prometheus job missing (instance {{ $labels.instance }})
         description: "A Prometheus job has disappeared\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
 
+    # Down for 3m (one missed scrape or a reboot is not an incident).
+    # Inhibits all other alerts of the same instance (alertmanager.nix).
     - alert: PrometheusTargetMissing
       expr: 'up == 0'
-      for: 0m
+      for: 3m
       labels:
         severity: critical
       annotations:
-        summary: Prometheus target missing (instance {{ $labels.instance }})
-        description: "A Prometheus target has disappeared. An exporter might be crashed.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
-
-    - alert: PrometheusAllTargetsMissing
-      expr: 'sum by (job) (up) == 0'
-      for: 0m
-      labels:
-        severity: critical
-      annotations:
-        summary: Prometheus all targets missing (instance {{ $labels.instance }})
-        description: "A Prometheus job does not have living target anymore.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
-
-    - alert: PrometheusTargetMissingWithWarmupTime
-      expr: 'sum by (instance, job) ((up == 0) * on (instance) group_left(__name__) (node_time_seconds - node_boot_time_seconds > 600))'
-      for: 0m
-      labels:
-        severity: critical
-      annotations:
-        summary: Prometheus target missing with warmup time (instance {{ $labels.instance }})
-        description: "Allow a job time to start up (10 minutes) before alerting that it's down.\n  VALUE = {{ $value }}\n  LABELS = {{ $labels }}"
+        summary: "{{ $labels.instance }} is down ({{ $labels.job }})"
+        description: "Prometheus cannot scrape {{ $labels.instance }} for job {{ $labels.job }}: host down or exporter crashed."
 
     - alert: PrometheusConfigurationReloadFailure
       expr: 'prometheus_config_last_reload_successful != 1'
