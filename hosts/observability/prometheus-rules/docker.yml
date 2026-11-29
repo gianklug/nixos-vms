@@ -14,7 +14,8 @@ groups:
 
       # Replaces cAdvisor's ContainerKilled: exited/created/dead containers, not ones being recreated.
       - alert: ContainerNotRunning
-        expr: 'docker_container_running == 0'
+        # restart="no" are one-shot jobs (e.g. aperisolve-initdb) that exit on purpose
+        expr: 'docker_container_running{restart!="no"} == 0'
         for: 10m
         labels:
           severity: warning
