@@ -81,6 +81,13 @@ in
         encoding.codec = "text"; # forward Caddy's JSON line untouched
         labels.job = "caddy";
         healthcheck.enabled = false; # Loki may still be starting
+        # Never apply backpressure: Caddy's net log writer has no write timeout,
+        # so a stalled socket would block requests. Drop logs instead.
+        buffer = {
+          type = "memory";
+          max_events = 50000;
+          when_full = "drop_newest";
+        };
       };
     };
   };
