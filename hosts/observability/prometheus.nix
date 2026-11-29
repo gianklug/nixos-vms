@@ -77,6 +77,7 @@
       }
       {
         job_name = "caddy";
+        scrape_interval = "30s";
         static_configs = [
           {
             targets = [
@@ -103,6 +104,7 @@
       ./prometheus-rules/node-exporter.yml
       ./prometheus-rules/nixhub.yml
       ./prometheus-rules/google-cadvisor.yml
+      ./prometheus-rules/caddy.yml
     ];
   };
 }

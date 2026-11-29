@@ -1,0 +1,27 @@
+# Pre-aggregated Caddy metrics for the Grafana dashboard (dashboards/caddy.json).
+# The raw histograms are ~10k series (per_host x method x code x handler x le);
+# these drop everything except host/code/method and are ~100x cheaper to query.
+#
+# Websocket upgrades (code 101) are excluded from the latency histograms: Caddy
+# records the whole connection lifetime as their duration, which drowns the p95.
+#
+# Evaluated every 1m, so over a range: total = sum_over_time(x[range]) * 60.
+groups:
+  - name: caddy
+    interval: 1m
+    rules:
+      - record: host_code_method:caddy_http_requests:rate2m
+        expr: sum by (job, instance, host, code, method) (rate(caddy_http_request_duration_seconds_count[2m]))
+
+      - record: host_le:caddy_http_request_duration_seconds_bucket:rate2m
+        expr: sum by (job, instance, host, le) (rate(caddy_http_request_duration_seconds_bucket{code!="101"}[2m]))
+
+      # time to first byte from the handler (upstream), also without websockets
+      - record: host_le:caddy_http_response_duration_seconds_bucket:rate2m
+        expr: sum by (job, instance, host, le) (rate(caddy_http_response_duration_seconds_bucket{code!="101"}[2m]))
+
+      - record: host:caddy_http_request_size_bytes_sum:rate2m
+        expr: sum by (job, instance, host) (rate(caddy_http_request_size_bytes_sum[2m]))
+
+      - record: host:caddy_http_response_size_bytes_sum:rate2m
+        expr: sum by (job, instance, host) (rate(caddy_http_response_size_bytes_sum[2m]))
