@@ -781,5 +781,13 @@
   },
   "timezone": "browser",
   "title": "Caddy",
-  "uid": "caddy"
+  "uid": "caddy",
+  "links": [
+    {
+      "title": "Caddy access logs",
+      "type": "link",
+      "url": "/d/caddy-logs?${__url_time_range}&${host:queryparam}",
+      "icon": "doc"
+    }
+  ]
 }

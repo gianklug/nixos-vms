@@ -79,6 +79,7 @@ in
     sha256 = "96348d7c68e6d29ced3ba9a8da4358b8605be6815be52daf6d8be85a44f94971";
   };
   environment.etc."grafana-dashboards/caddy.json".source = ./dashboards/caddy.json;
+  environment.etc."grafana-dashboards/caddy-logs.json".source = ./dashboards/caddy-logs.json;
 
   systemd.services.grafana.environment = {
     GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET =
