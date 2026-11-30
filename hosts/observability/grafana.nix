@@ -84,6 +84,7 @@ in
   environment.etc."grafana-dashboards/caddy.json".source = ./dashboards/caddy.json;
   environment.etc."grafana-dashboards/caddy-logs.json".source = ./dashboards/caddy-logs.json;
   environment.etc."grafana-dashboards/docker-logs.json".source = ./dashboards/docker-logs.json;
+  environment.etc."grafana-dashboards/falco.json".source = ./dashboards/falco.json;
 
   systemd.services.grafana.environment = {
     GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET =
