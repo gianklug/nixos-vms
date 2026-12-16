@@ -5,9 +5,10 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     agenix.url = "github:ryantm/agenix";
     comin.url = "github:nlewo/comin";
+    gradient.url = "github:wavelens/gradient/latest";
   };
 
-  outputs = { self, nixpkgs, agenix, comin, ... }:
+  outputs = inputs@{ self, nixpkgs, agenix, comin, ... }:
   let
     system = "x86_64-linux";
     lib = nixpkgs.lib;
@@ -16,6 +17,7 @@
       lib.nameValuePair name
         (lib.nixosSystem {
           inherit system;
+          specialArgs = { inherit inputs; };
           modules = [
             ./hosts/${name}/configuration.nix
             agenix.nixosModules.default

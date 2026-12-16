@@ -11,6 +11,7 @@
     (modulesPath + "/virtualisation/proxmox-lxc.nix")
     ./cache.nix
     ./update.nix
+    ./gradient.nix
   ];
 
   proxmoxLXC = {
