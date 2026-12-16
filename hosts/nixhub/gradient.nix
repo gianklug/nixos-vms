@@ -29,7 +29,6 @@ let
   gp = inputs.gradient.packages.${system};
   upstream = inputs.gradient.inputs.nixpkgs.legacyPackages.${system};
   secrets = "/var/lib/gradient-secrets";
-  accessTokens = "/run/gradient-nix-access-tokens.conf";
 
   pollMain = [
     {
@@ -130,6 +129,11 @@ in
           repository = "https://github.com/gianklug/nixos-config";
           wildcard = hostsWildcard;
           triggers = pollMain;
+          # Gradient's fetcher ignores nix.conf access-tokens; project HTTPS credentials
+          # only reach git fetches. So fetch the private github: input over git+https.
+          # This re-locks it to HEAD (not flake.lock's rev); update.nix bumps the lock
+          # nightly, so they only differ until the next bump.
+          flake_input_overrides.burpsuitepro.url = "git+https://github.com/gianklug/nix-flake-burpsuitepro";
         };
         nixos-vms = {
           project = "homelab";
@@ -190,10 +194,6 @@ in
   # The worker sets nix.package to Gradient's Nix fork with mkDefault; the overlay's
   # pkgs.gradient-nix doesn't build on 26.05, so take the flake's.
   nix.package = gp.gradient-nix;
-  # Private github: flake inputs (nix-flake-burpsuitepro) during evaluation.
-  nix.extraOptions = ''
-    !include ${accessTokens}
-  '';
 
   services.postgresql.package = upstream.postgresql_19;
 
@@ -234,28 +234,6 @@ in
         printf 'GRAD%s' "$tok" > laptops-token.txt
         printf %s "$tok" | sha256sum | cut -d' ' -f1 > laptops-token.sha256
       fi
-    '';
-  };
-
-  # Rendered on every boot from the agenix token, readable by root and the worker only.
-  systemd.services.gradient-nix-access-tokens = {
-    description = "Write Nix access-tokens for private GitHub flake inputs";
-    wantedBy = [ "multi-user.target" ];
-    before = [
-      "gradient-worker.service"
-      "nix-daemon.service"
-    ];
-    requiredBy = [ "gradient-worker.service" ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      UMask = "0077";
-    };
-    script = ''
-      printf 'access-tokens = github.com=%s\n' "$(cat ${config.age.secrets.github-token.path})" > ${accessTokens}.tmp
-      chgrp gradient-worker ${accessTokens}.tmp
-      chmod 0440 ${accessTokens}.tmp
-      mv ${accessTokens}.tmp ${accessTokens}
     '';
   };
 
