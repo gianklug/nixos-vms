@@ -135,7 +135,9 @@ in
           project = "homelab";
           created_by = "giank";
           repository = "https://github.com/gianklug/nixos-vms";
-          wildcard = hostsWildcard;
+          # Not nixhub itself: compiling Gradient needs more than its 8 GB, so its
+          # system is built elsewhere (desktop) and copied over (nix copy).
+          wildcard = hostsWildcard ++ [ "!nixosConfigurations.nixhub.config.system.build.toplevel" ];
           triggers = pollMain;
         };
       };
@@ -163,6 +165,17 @@ in
             url = "https://hyprland.cachix.org";
             public_key = "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=";
           }
+        ];
+      };
+
+      # CLI/automation: view, trigger and abort evaluations of the homelab project.
+      api_keys.ops = {
+        key_file = "${secrets}/ops-token.sha256";
+        owned_by = "giank";
+        project = "homelab";
+        permissions = [
+          "viewProject"
+          "triggerEvaluation"
         ];
       };
 
@@ -210,6 +223,11 @@ in
         nix-store --generate-binary-cache-key ${domain}-homelab cache-key.full cache-key.pub
         cut -d: -f2- cache-key.full > cache-key   # Gradient wants the key without "name:"
         rm cache-key.full
+      fi
+      if [ ! -s ops-token.sha256 ]; then
+        tok=$(openssl rand -hex 32)
+        printf 'GRAD%s' "$tok" > ops-token.txt
+        printf %s "$tok" | sha256sum | cut -d' ' -f1 > ops-token.sha256
       fi
       if [ ! -s laptops-token.sha256 ]; then
         tok=$(openssl rand -hex 32)
