@@ -10,7 +10,7 @@
 #
 # Secrets are generated once on first boot in /var/lib/gradient-secrets (persistent CT
 # rootfs, like harmonia's key):
-#   UI login:         user "giank", password in admin-password.txt
+#   UI login:         Authentik (OIDC, akadmin) -> Gradient user "giank"
 #   laptop netrc:     machine ${domain} password <laptops-token.txt>   (readStore only)
 #   cache public key: shown on the cache's page in the UI
 {
@@ -66,6 +66,16 @@ in
       cryptFile = "${secrets}/crypt";
     };
 
+    # Sign-in only through Authentik (idp.gk.wtf, app "gradient", akadmin only). The
+    # client secret is set in Authentik and copied by hand to oidc-client-secret.
+    oidc = {
+      enable = true;
+      required = true;
+      discoveryUrl = "https://idp.gk.wtf/application/o/gradient/";
+      clientId = "gradient";
+      clientSecretFile = "${secrets}/oidc-client-secret";
+    };
+
     postgres = {
       enable = true;
       sharedBuffers = "256MB"; # 6 GB CT, shared with builds
@@ -82,11 +92,12 @@ in
     };
 
     state = {
+      # OIDC-only: claimed on the first Authentik sign-in via the verified email of
+      # akadmin (Authentik app "gradient" has a verified-email scope mapping).
       users.giank = {
-        email = "gk@gk.wtf";
+        email = "admin@gk.wtf";
         email_verified = true;
         superuser = true;
-        password_file = "${secrets}/admin-password.hash";
       };
 
       projects.homelab = {
@@ -180,7 +191,6 @@ in
     requiredBy = [ "gradient-server.service" ];
     path = [
       pkgs.openssl
-      pkgs.libargon2
       pkgs.coreutils
       pkgs.openssh
       config.nix.package
@@ -200,11 +210,6 @@ in
         nix-store --generate-binary-cache-key ${domain}-homelab cache-key.full cache-key.pub
         cut -d: -f2- cache-key.full > cache-key   # Gradient wants the key without "name:"
         rm cache-key.full
-      fi
-      if [ ! -s admin-password.hash ]; then
-        pw=$(openssl rand -base64 24)
-        printf %s "$pw" > admin-password.txt
-        printf %s "$pw" | argon2 "$(openssl rand -hex 16)" -id -e > admin-password.hash
       fi
       if [ ! -s laptops-token.sha256 ]; then
         tok=$(openssl rand -hex 32)
