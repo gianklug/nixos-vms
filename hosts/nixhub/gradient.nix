@@ -228,7 +228,13 @@ in
       [ -s jwt ] || openssl rand -base64 48 > jwt
       [ -s crypt ] || openssl rand -base64 48 > crypt
       [ -s metrics-token ] || openssl rand -hex 32 > metrics-token
-      printf 'proxy_set_header Authorization "Bearer %s";\n' "$(cat metrics-token)" > metrics-auth.conf
+      # nginx runs as user nginx, so its copy lives outside this root-only directory.
+      install -d -m 0750 -g nginx /var/lib/gradient-metrics-nginx
+      printf 'proxy_set_header Authorization "Bearer %s";\n' "$(cat metrics-token)" \
+        > /var/lib/gradient-metrics-nginx/auth.conf
+      chgrp nginx /var/lib/gradient-metrics-nginx/auth.conf
+      chmod 0440 /var/lib/gradient-metrics-nginx/auth.conf
+      rm -f metrics-auth.conf
       [ -s project-homelab-key ] || ssh-keygen -q -t ed25519 -N "" -C gradient-homelab -f project-homelab-key
       if [ ! -s cache-key ]; then
         nix-store --generate-binary-cache-key ${domain}-homelab cache-key.full cache-key.pub
@@ -261,7 +267,7 @@ in
       extraConfig = ''
         allow 192.168.1.28; # observability (Prometheus)
         deny all;
-        include ${secrets}/metrics-auth*.conf;
+        include /var/lib/gradient-metrics-nginx/auth*.conf;
       '';
     };
     locations."/".return = "404";
