@@ -1,4 +1,4 @@
-# nixhub: Nix builder + binary cache for the laptops (github:gianklug/nixos-config).
+# nixhub: Gradient CI + binary cache for the laptops (github:gianklug/nixos-config).
 # Proxmox CT 131 on nuc (NetBox: nixhub). rootfs on wd-black (SSD, also the build
 # dir), /nix on TrueNAS iSCSI (150G).
 {
@@ -9,7 +9,6 @@
 {
   imports = [
     (modulesPath + "/virtualisation/proxmox-lxc.nix")
-    ./cache.nix
     ./update.nix
     ./gradient.nix
   ];

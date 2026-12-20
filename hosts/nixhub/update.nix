@@ -1,25 +1,28 @@
-# Nightly: update nixos-config's flake.lock, build every listed host, and push the
-# new lock to main only if all of them build. Afterwards build the pushed revision
-# exactly the way the laptops' autoUpgrade does (github:…/<rev>), so the paths
-# they ask for are in this host's store and served by harmonia.
+# Nightly: bump nixos-config's flake.lock, let Gradient build every host of the bumped
+# lock (`gradient build`, shows up as a build request in the UI), and push the lock to
+# main only if all of them build. Gradient then builds main itself and the laptops'
+# autoUpgrade substitutes everything from its cache (https://cache.gk.wtf).
+#
+# Private inputs: Gradient's fetcher can't authenticate github:/gitlab: tarballs, so
+# this job fetches every input here (GitHub token) and GC-roots the sources of the
+# current lock; Gradient's evaluator on this host takes them from the store.
+# gitlab-me-up (git.adfinis.com) has no token here: it is not bumped, and a new lock of
+# it must come with its source (nix copy --to ssh-ng://root@nixhub.int.gk.wtf <path>).
+#
 # Logs: journalctl -u nixos-config-update   Run now: systemctl start nixos-config-update
 {
   config,
-  lib,
+  inputs,
   pkgs,
   ...
 }:
 let
   repo = "gianklug/nixos-config";
-  # Hosts of nixos-config to keep built. "nixos" needs the gated Binary Ninja zip:
-  # it is in this host's store (/nix/var/nix/gcroots/binaryninja-zip, added with
-  # nix-store --add-fixed) and pinned by hash in nixos-config hosts/nixos.
-  hosts = [
-    "nixowos"
-    "nixos"
-    "travel"
-  ];
   stateDir = "/var/lib/nixos-config-update";
+  # Inputs not bumped here (no credentials on this host).
+  frozenInputs = [ "gitlab-me-up" ];
+  gradientCli = inputs.gradient.packages.${pkgs.stdenv.hostPlatform.system}.gradient-cli;
+  prom = "/var/lib/node-exporter-textfile/nixos_config_update.prom";
 in
 {
   age.secrets.github-token = {
@@ -29,15 +32,18 @@ in
   };
 
   systemd.services.nixos-config-update = {
-    description = "Update nixos-config flake.lock, build all hosts, push if green";
-    after = [ "network-online.target" ];
+    description = "Bump nixos-config flake.lock, build all hosts on Gradient, push if green";
+    after = [
+      "network-online.target"
+      "gradient-server.service"
+    ];
     wants = [ "network-online.target" ];
     path = with pkgs; [
       config.nix.package
       git
       jq
       coreutils
-      openssh
+      gradientCli
     ];
     serviceConfig = {
       Type = "oneshot";
@@ -49,10 +55,27 @@ in
     };
     script = ''
       set -euo pipefail
+      started=$(date +%s)
+      metric() { # name value help
+        printf '# HELP %s %s\n# TYPE %s gauge\n%s %s\n' "$1" "$3" "$1" "$1" "$2"
+      }
+      write_metrics() { # success (1/0)
+        [ "$1" = 1 ] && echo "$started" > ${stateDir}/last-success
+        {
+          metric nixos_config_update_last_run_timestamp_seconds "$started" "Start of the last nixos-config-update run."
+          metric nixos_config_update_last_run_success "$1" "1 if the last run succeeded."
+          metric nixos_config_update_last_success_timestamp_seconds "$(cat ${stateDir}/last-success 2>/dev/null || echo 0)" "Start of the last successful run."
+        } > ${prom}.tmp && mv ${prom}.tmp ${prom}
+      }
+      trap 'write_metrics 0' ERR
+
       token=$(cat ${config.age.secrets.github-token.path})
       export NIX_CONFIG="access-tokens = github.com=$token"
       auth="Authorization: Basic $(printf 'x-access-token:%s' "$token" | base64 -w0)"
       gitauth() { git -c http.extraHeader="$auth" "$@"; }
+      export GRADIENT_SERVER="http://127.0.0.1:${toString config.services.gradient.port}"
+      GRADIENT_TOKEN=$(cat /var/lib/gradient-secrets/ops-token.txt)
+      export GRADIENT_TOKEN
 
       if [ ! -d checkout/.git ]; then
         gitauth clone https://github.com/${repo} checkout
@@ -63,42 +86,30 @@ in
       git reset --hard origin/main
       git clean -fdx
 
-      nix flake update
+      mapfile -t bump < <(jq -r --argjson frozen '${builtins.toJSON frozenInputs}' \
+        '.nodes.root.inputs | keys[] | select(. as $i | $frozen | index($i) | not)' flake.lock)
+      nix flake update "''${bump[@]}"
 
-      mkdir -p ../gcroots
-      for h in ${lib.escapeShellArgs hosts}; do
-        echo ">>> building candidate $h"
-        nix build --print-build-logs \
-          ".#nixosConfigurations.$h.config.system.build.toplevel" \
-          --out-link "../gcroots/candidate-$h"
-      done
+      # Keep every input source of this lock in the store for Gradient's evaluator.
+      rm -rf ../gcroots && mkdir -p ../gcroots/inputs
+      nix flake archive --json | jq -r '.. | objects | .path? // empty' | sort -u \
+        | while read -r p; do
+            nix-store --realise "$p" --add-root "../gcroots/inputs/''${p#/nix/store/}" >/dev/null
+          done
 
       if git diff --quiet flake.lock; then
         echo "flake.lock unchanged"
       else
+        git diff --stat flake.lock
+        echo ">>> building every host on Gradient"
+        gradient --project homelab build 'nixosConfigurations.*.config.system.build.toplevel' --no-link
         git add flake.lock
         git -c user.name=nixhub -c user.email=nixhub@gk.wtf \
-          commit -m "chore: update flake.lock (all hosts build on nixhub)"
+          commit -m "chore: update flake.lock (all hosts build on Gradient)"
         gitauth push origin main
       fi
 
-      rev=$(git rev-parse HEAD)
-      for h in ${lib.escapeShellArgs hosts}; do
-        echo ">>> building $h at $rev (as the laptops will)"
-        nix build "github:${repo}/$rev#nixosConfigurations.$h.config.system.build.toplevel" \
-          --out-link "../gcroots/$h"
-      done
-
-      # For alerting (observability: NixhubBuildStale)
-      prom=/var/lib/node-exporter-textfile/nixhub_update.prom
-      {
-        echo "# HELP nixhub_update_last_success_timestamp_seconds Last successful nixos-config update+build."
-        echo "# TYPE nixhub_update_last_success_timestamp_seconds gauge"
-        echo "nixhub_update_last_success_timestamp_seconds $(date +%s)"
-        echo "# HELP nixhub_update_hosts_built Number of hosts built in the last successful run."
-        echo "# TYPE nixhub_update_hosts_built gauge"
-        echo "nixhub_update_hosts_built ${toString (builtins.length hosts)}"
-      } > "$prom.tmp" && mv "$prom.tmp" "$prom"
+      write_metrics 1
     '';
   };
 

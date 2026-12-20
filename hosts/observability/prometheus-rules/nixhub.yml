@@ -1,29 +1,77 @@
 groups:
   - name: nixhub
     rules:
-      - alert: NixhubBuildFailed
-        expr: 'node_systemd_unit_state{instance=~"nixhub.*",name="nixos-config-update.service",state="failed"} == 1'
+      # Nightly flake.lock bump of nixos-config, verified on Gradient (nixos-vms hosts/nixhub/update.nix)
+      - alert: NixosConfigUpdateFailed
+        expr: 'nixos_config_update_last_run_success == 0'
         for: 0m
         labels:
           severity: critical
         annotations:
-          summary: nixhub nightly build failed
-          description: "nixos-config-update failed on nixhub: flake.lock was NOT pushed, laptops stay on the previous revision.\n  Logs: ssh root@nixhub.int.gk.wtf journalctl -u nixos-config-update"
+          summary: nixos-config flake.lock update failed
+          description: "The nightly flake.lock bump failed (fetch, Gradient build or push): the lock was NOT pushed, laptops stay on the previous revision.\n  Logs: ssh root@nixhub.int.gk.wtf journalctl -u nixos-config-update\n  Builds: https://nixhub.gk.wtf/project/homelab"
 
-      - alert: NixhubBuildStale
-        expr: '(time() - nixhub_update_last_success_timestamp_seconds) > 36 * 3600'
+      - alert: NixosConfigUpdateStale
+        expr: '(time() - nixos_config_update_last_success_timestamp_seconds) > 36 * 3600'
         for: 30m
         labels:
           severity: warning
         annotations:
-          summary: nixhub has not built successfully for {{ $value | humanizeDuration }}
+          summary: nixos-config flake.lock not updated for {{ $value | humanizeDuration }}
           description: "No successful nixos-config-update run in over 36h (timer not firing, CT down, or failing every night)."
 
-      - alert: NixhubBuildMetricMissing
-        expr: 'absent(nixhub_update_last_success_timestamp_seconds)'
+      - alert: NixosConfigUpdateMetricMissing
+        expr: 'absent(nixos_config_update_last_run_timestamp_seconds{instance=~"nixhub.*"})'
         for: 36h
         labels:
           severity: warning
         annotations:
-          summary: nixhub build metric missing
-          description: "nixhub_update_last_success_timestamp_seconds is not scraped (node_exporter down or no successful run yet)."
+          summary: nixos-config update metric missing
+          description: "nixos_config_update_* is not scraped from nixhub (node_exporter down or the job never ran)."
+
+  - name: gradient
+    rules:
+      - alert: GradientDown
+        expr: 'up{job="gradient"} == 0'
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Gradient on nixhub is not answering
+          description: "Gradient metrics on nixhub.int.gk.wtf:3001 are unreachable: CI and the laptops' binary cache (cache.gk.wtf) are down.\n  ssh root@nixhub.int.gk.wtf systemctl status gradient-server nginx"
+
+      - alert: GradientNoWorkers
+        expr: 'gradient_workers_connected == 0'
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: Gradient has no connected worker
+          description: "Nothing builds: the local worker on nixhub is not connected.\n  ssh root@nixhub.int.gk.wtf journalctl -u gradient-worker"
+
+      - alert: GradientQueueStuck
+        expr: 'gradient_jobs_pending > 0 and gradient_jobs_active == 0'
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: Gradient has {{ $value }} pending jobs and none running
+          description: "Jobs are queued but the worker takes none for 30m."
+
+      - alert: GradientEvaluationFailed
+        expr: 'increase(gradient_evaluations_total{status="Failed"}[1h]) > 0'
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: A Gradient evaluation failed
+          description: "A nixos-config or nixos-vms commit did not evaluate or build: https://nixhub.gk.wtf/project/homelab"
+
+      - alert: GradientCacheFull
+        expr: 'gradient_cache_nar_bytes / (80 * 1024^3) > 0.9'
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: Gradient cache at {{ $value | humanizePercentage }} of its 80 GB limit
+          description: "Uploads fail at the limit (caches.homelab.max_storage_gb in hosts/nixhub/gradient.nix)."

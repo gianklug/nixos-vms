@@ -1,7 +1,8 @@
 # Gradient (github:wavelens/gradient): Nix CI with a web UI and a signed binary cache.
-# Trial next to update.nix + harmonia: it polls nixos-config and nixos-vms and builds
-# every nixosConfiguration of each new commit on main, so the UI shows per-host build
-# status, durations and logs.
+# It polls nixos-config and nixos-vms and builds every nixosConfiguration of each new
+# commit on main (UI: per-host build status, durations, logs); update.nix verifies
+# nightly flake.lock bumps through it before pushing. Laptops substitute from it via
+# https://cache.gk.wtf (Caddy: basic auth -> /cache/homelab with the laptops token).
 #
 # Network: nginx serves plain HTTP on :80; Caddy (caddy.int.gk.wtf) terminates TLS for
 # https://${domain}. Expose only /cache/* publicly, the UI/API stay LAN/NetBird-only.
@@ -80,6 +81,10 @@ in
       sharedBuffers = "256MB"; # 6 GB CT, shared with builds
     };
 
+    # GET /metrics on 127.0.0.1:3000 only; the nginx vhost below forwards it to
+    # Prometheus (observability) and adds the token, so Prometheus needs no secret.
+    metrics.tokenFile = "${secrets}/metrics-token";
+
     worker = {
       enable = true;
       packages.gradient = gp.gradient;
@@ -129,11 +134,10 @@ in
           repository = "https://github.com/gianklug/nixos-config";
           wildcard = hostsWildcard;
           triggers = pollMain;
-          # Gradient's fetcher ignores nix.conf access-tokens; project HTTPS credentials
-          # only reach git fetches. So fetch the private github: input over git+https.
-          # This re-locks it to HEAD (not flake.lock's rev); update.nix bumps the lock
-          # nightly, so they only differ until the next bump.
-          flake_input_overrides.burpsuitepro.url = "git+https://github.com/gianklug/nix-flake-burpsuitepro";
+          # Private inputs (github:…burpsuitepro, gitlab:…gitlab-me-up) can't be fetched
+          # by Gradient (its fetcher only has git credentials). The evaluator takes them
+          # from this host's store instead: update.nix fetches them with the token and
+          # GC-roots every input of the current lock.
         };
         nixos-vms = {
           project = "homelab";
@@ -156,6 +160,8 @@ in
         # of through the home uplink.
         pull_through = false;
         max_storage_gb = 80;
+        # Behind cache.nixos.org (40), like harmonia was: nixpkgs paths come from the CDN.
+        priority = 50;
         upstream_caches = [
           {
             type = "external";
@@ -200,7 +206,10 @@ in
   systemd.services.gradient-bootstrap-secrets = {
     description = "Generate Gradient secrets on first boot";
     wantedBy = [ "multi-user.target" ];
-    before = [ "gradient-server.service" ];
+    before = [
+      "gradient-server.service"
+      "nginx.service"
+    ];
     requiredBy = [ "gradient-server.service" ];
     path = [
       pkgs.openssl
@@ -218,6 +227,8 @@ in
       cd ${secrets}
       [ -s jwt ] || openssl rand -base64 48 > jwt
       [ -s crypt ] || openssl rand -base64 48 > crypt
+      [ -s metrics-token ] || openssl rand -hex 32 > metrics-token
+      printf 'proxy_set_header Authorization "Bearer %s";\n' "$(cat metrics-token)" > metrics-auth.conf
       [ -s project-homelab-key ] || ssh-keygen -q -t ed25519 -N "" -C gradient-homelab -f project-homelab-key
       if [ ! -s cache-key ]; then
         nix-store --generate-binary-cache-key ${domain}-homelab cache-key.full cache-key.pub
@@ -237,5 +248,27 @@ in
     '';
   };
 
-  networking.firewall.allowedTCPPorts = [ 80 ];
+  services.nginx.virtualHosts.gradient-metrics = {
+    listen = [
+      {
+        addr = "0.0.0.0";
+        port = 3001;
+      }
+    ];
+    locations."= /metrics" = {
+      proxyPass = "http://127.0.0.1:${toString config.services.gradient.port}";
+      # Glob: nginx -t at build time runs without the generated file.
+      extraConfig = ''
+        allow 192.168.1.28; # observability (Prometheus)
+        deny all;
+        include ${secrets}/metrics-auth*.conf;
+      '';
+    };
+    locations."/".return = "404";
+  };
+
+  networking.firewall.allowedTCPPorts = [
+    80
+    3001 # Gradient metrics, nginx allows observability only
+  ];
 }

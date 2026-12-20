@@ -122,6 +122,16 @@
         ];
       }
       {
+        # Gradient CI/cache on nixhub; nginx there adds the token and allows only this host
+        job_name = "gradient";
+        scrape_interval = "30s";
+        static_configs = [
+          {
+            targets = [ "nixhub.int.gk.wtf:3001" ];
+          }
+        ];
+      }
+      {
         job_name = "cadvisor";
         static_configs = [
           {
