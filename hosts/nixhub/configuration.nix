@@ -46,7 +46,8 @@
     # Built systems are kept alive by the gcroots of the update job.
     gc = {
       automatic = true;
-      dates = "weekly";
+      # The store is only build scratch space: results live in Gradient's cache.
+      dates = "daily";
       options = "--delete-older-than 14d";
     };
   };
