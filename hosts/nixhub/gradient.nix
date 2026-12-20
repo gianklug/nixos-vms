@@ -175,6 +175,13 @@ in
             url = "https://hyprland.cachix.org";
             public_key = "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc=";
           }
+          {
+            # llm-agents.nix (codex, claude-code, ...): compiling codex takes >6 GB.
+            type = "external";
+            display_name = "cache.numtide.com";
+            url = "https://cache.numtide.com";
+            public_key = "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=";
+          }
         ];
       };
 

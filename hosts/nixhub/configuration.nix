@@ -27,14 +27,18 @@
       ];
       # The sandbox works in this unprivileged CT (nesting=1).
       sandbox = true;
-      # Stay within the 6 GB memory cap of the CT.
+      # Stay within the 8 GB memory cap of the CT (memory, not CPU, is the limit).
       max-jobs = 2;
       cores = 3;
-      # Same extra cache the laptops use (nixConfig in nixos-config), so Hyprland
-      # is downloaded instead of compiled.
-      extra-substituters = [ "https://hyprland.cachix.org" ];
+      # Same extra caches the laptops use (nixConfig in nixos-config), so Hyprland
+      # and llm-agents.nix (codex) are downloaded instead of compiled.
+      extra-substituters = [
+        "https://hyprland.cachix.org"
+        "https://cache.numtide.com"
+      ];
       extra-trusted-public-keys = [
         "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
+        "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       ];
       min-free = 10 * 1024 * 1024 * 1024; # start GC below 10 GiB free
       max-free = 30 * 1024 * 1024 * 1024;
