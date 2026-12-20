@@ -102,7 +102,24 @@ in
       else
         git diff --stat flake.lock
         echo ">>> building every host on Gradient"
-        gradient --project homelab build 'nixosConfigurations.*.config.system.build.toplevel' --no-link
+        # In the background (-b): a foreground build request is dropped when its client
+        # disconnects, e.g. on a Gradient restart. `wait` survives those by retrying.
+        ev=$(gradient --project homelab build -b 'nixosConfigurations.*.config.system.build.toplevel' \
+          | grep -oE '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' | tail -1)
+        echo "build request: https://${config.services.gradient.domain}/project/homelab/log/$ev"
+        result=""
+        for attempt in $(seq 1 60); do
+          if out=$(gradient evaluation wait "$ev" 2>&1); then result=Completed; break; fi
+          result=$(printf '%s\n' "$out" | grep -oE '(Completed|Failed|Aborted)$' | tail -1 || true)
+          [ -n "$result" ] && break
+          echo "wait interrupted (attempt $attempt): $(printf '%s\n' "$out" | tail -1)"
+          sleep 60
+        done
+        echo "build request: ''${result:-unknown}"
+        if [ "$result" != Completed ]; then
+          gradient evaluation summary "$ev" || true
+          false
+        fi
         git add flake.lock
         git -c user.name=nixhub -c user.email=nixhub@gk.wtf \
           commit -m "chore: update flake.lock (all hosts build on Gradient)"
