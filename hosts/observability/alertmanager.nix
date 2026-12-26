@@ -4,7 +4,7 @@ let
     send_resolved = true;
     bot_token_file = "/run/credentials/alertmanager.service/telegram-token";
     chat_id = 187668419;
-    parse_mode = "Markdown";
+    parse_mode = "HTML"; # values are escaped by html/template, see telegram.tmpl
     message = "{{ template \"telegram.message\" . }}";
     disable_notifications = disableNotifications;
   };

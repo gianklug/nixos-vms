@@ -1,55 +1,61 @@
+{{/*
+  Telegram parse_mode HTML. Alertmanager renders this with html/template in that mode:
+  the tags below stay markup, every value ({{ .Labels.x }}, descriptions, URLs) is
+  escaped automatically. So no value can break the formatting, unlike legacy Markdown,
+  where any _ * ` [ in a label or description did.
+  Telegram supports only b, i, u, s, code, pre, a, blockquote (and a few more).
+*/}}
+{{ define "telegram.severity" -}}
+{{ if eq .Labels.severity "critical" }}🟥 critical{{ else if eq .Labels.severity "warning" }}🟨 warning{{ else if eq .Labels.severity "info" }}🟦 info{{ else }}⬜ unknown{{ end }}
+{{- end }}
+
 {{ define "telegram.message" }}
 {{- $firing := .Alerts.Firing -}}
 {{- $resolved := .Alerts.Resolved -}}
 
 {{- if gt (len $firing) 0 }}
-🔥 *FIRING* — {{ len $firing }}
+🔥 <b>FIRING</b> — {{ len $firing }}
 {{ range $firing }}
 ━━━━━━━━━━━━━━━━━━━━
-*{{ or .Annotations.summary .Labels.alertname }}*
-
+<b>{{ or .Annotations.summary .Labels.alertname "alert" }}</b>
 {{- with .Annotations.description }}
 {{ . }}
 {{- end }}
 
-*Severity:* {{ if eq .Labels.severity "critical" }}🟥 critical{{ else if eq .Labels.severity "warning" }}🟨 warning{{ else if eq .Labels.severity "info" }}🟦 info{{ else }}⬜ unknown{{ end }}
+<b>Severity:</b> {{ template "telegram.severity" . }}
 {{- if .Labels.instance }}
-*Instance:* `{{ .Labels.instance }}`
+<b>Instance:</b> <code>{{ .Labels.instance }}</code>
 {{- end }}
-*Started:* {{ .StartsAt.Format "2006-01-02 15:04:05" }}
-
+{{- if .Labels.mountpoint }}
+<b>Mountpoint:</b> <code>{{ .Labels.mountpoint }}</code>
+{{- end }}
+<b>Started:</b> {{ .StartsAt.Format "2006-01-02 15:04:05" }}
 {{- if or .Labels.cluster .Labels.namespace .Labels.job }}
-*Context:*
-{{- if .Labels.cluster }} • *cluster:* `{{ .Labels.cluster }}`{{ end }}
-{{- if .Labels.namespace }} • *ns:* `{{ .Labels.namespace }}`{{ end }}
-{{- if .Labels.job }} • *job:* `{{ .Labels.job }}`{{ end }}
+<b>Context:</b>
+{{- if .Labels.cluster }} • cluster <code>{{ .Labels.cluster }}</code>{{ end }}
+{{- if .Labels.namespace }} • ns <code>{{ .Labels.namespace }}</code>{{ end }}
+{{- if .Labels.job }} • job <code>{{ .Labels.job }}</code>{{ end }}
 {{- end }}
-
 {{- if or .GeneratorURL .Annotations.runbook_url }}
-*Links:*
-{{- if .GeneratorURL }} [🔎 Query]({{ .GeneratorURL }}){{ end }}
-{{- with .Annotations.runbook_url }} | [📘 Runbook]({{ . }}){{ end }}
+<b>Links:</b>
+{{- if .GeneratorURL }} <a href="{{ .GeneratorURL }}">🔎 Query</a>{{ end }}
+{{- with .Annotations.runbook_url }} | <a href="{{ . }}">📘 Runbook</a>{{ end }}
 {{- end }}
-
 {{ end }}
-{{ end }}
+{{- end }}
 
 {{- if gt (len $resolved) 0 }}
-✅ *RESOLVED* — {{ len $resolved }}
+✅ <b>RESOLVED</b> — {{ len $resolved }}
 {{ range $resolved }}
 ━━━━━━━━━━━━━━━━━━━━
-*{{ or .Annotations.summary .Labels.alertname }}*
-
+<b>{{ or .Annotations.summary .Labels.alertname "alert" }}</b>
 {{- if .Labels.instance }}
-*Instance:* `{{ .Labels.instance }}`
+<b>Instance:</b> <code>{{ .Labels.instance }}</code>
 {{- end }}
-*Ended:* {{ .EndsAt.Format "2006-01-02 15:04:05" }}
-
+<b>Ended:</b> {{ .EndsAt.Format "2006-01-02 15:04:05" }}
 {{- if .GeneratorURL }}
-*Links:* [🔎 Query]({{ .GeneratorURL }})
+<b>Links:</b> <a href="{{ .GeneratorURL }}">🔎 Query</a>
 {{- end }}
-
 {{ end }}
-{{ end }}
-{{ end }}
-
+{{- end }}
+{{- end }}
